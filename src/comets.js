@@ -1,4 +1,5 @@
 import { orbitalPeriod } from "./gravity.js";
+import { KM_PER_UNIT } from "./solar-scale.js";
 /** Two compact, articulated comets for the Órbita Menor scene. */
 const tau=Math.PI*2;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -16,9 +17,9 @@ function softPoint(T){
   return new T.CanvasTexture(canvas);
 }
 function elliptical(T, config){
-  const a=(config.peri+config.aph)*.5;
+  const a=(config.peri+config.aph)*.5/KM_PER_UNIT;
   const e=(config.aph-config.peri)/(config.aph+config.peri);
-  const b=a*Math.sqrt(1-e*e), rate=tau/orbitalPeriod(a);
+  const b=a*Math.sqrt(1-e*e), rate=tau/orbitalPeriod(a,1.3271244e11/(KM_PER_UNIT**3));
   const q = new T.Quaternion().setFromEuler(new T.Euler(config.tilt,config.yaw,config.bank,"YXZ"));
   return (time,out) => {
     const m=(config.phase+time*rate)%tau;
@@ -43,8 +44,8 @@ function seeds(n,r){
 export function createComets(T,scene) {
   const v=()=>new T.Vector3(), map=softPoint(T);
   const specs=[
-    {name:"Lluïssor",peri:361,aph:2350,period:118,phase:.40,tilt:.28,yaw:.52,bank:.21,seed:123,ion:0x61d8ff,hot:0xc2f8ff,dust:0xf0d4ad},
-    {name:"Sibil·la",peri:458,aph:2640,period:164,phase:-.71,tilt:-.39,yaw:-2.26,bank:-.11,seed:442,ion:0x6ab6ea,hot:0xb8edff,dust:0xe9c5b2},
+    {name:"Lluïssor",peri:65e6,aph:2.35e9,phase:.40,tilt:.28,yaw:.52,bank:.21,seed:123,ion:0x61d8ff,hot:0xc2f8ff,dust:0xf0d4ad},
+    {name:"Sibil·la",peri:85e6,aph:2.64e9,phase:-.71,tilt:-.39,yaw:-2.26,bank:-.11,seed:442,ion:0x6ab6ea,hot:0xb8edff,dust:0xe9c5b2},
   ];
   const comets=specs.map(spec=>{
     const seed=random(spec.seed), group=new T.Group();group.name=spec.name;
@@ -76,21 +77,22 @@ export function createComets(T,scene) {
     };
   });
 
-  function particles(those,i,p){const a=those.positions, j=i*3;a[j]=p.x;a[j+1]=p.y;a[j+2]=p.z;}
+  function particles(those,i,p,o){const a=those.positions, j=i*3;a[j]=p.x-o.x;a[j+1]=p.y-o.y;a[j+2]=p.z;}
 
-  function update(time,_dt){
+  const zero=v();
+  function update(time,_dt,origin=zero){
     if(!Number.isFinite(time))return;
     for(const c of comets){
       const {orbit,head,tangent,out,side,cap,p,past,dustVector,group,core,spec}=c;
       orbit(time,head);orbit(time+.045,tangent);tangent.sub(head).normalize();
-      group.position.copy(head);
+      group.position.copy(head).sub(origin);
       core.rotation.set(time*.35,time*.49+spec.phase,time*.23);
       out.copy(head).normalize();
       side.crossVectors(out,tangent).normalize();
       cap.crossVectors(out,side).normalize();
       // Near the Sun sublimation and radiation pressure increase the glow and tail.
       const distance=head.length();
-      const flux=clamp(600/distance,.26,1.3);
+      const flux=clamp(3e6/distance,.26,1.3);
       const tail=mix(170,465,clamp(flux,0,1.16));
       c.shells[1].scale.setScalar(.78+flux*.23+Math.sin(time*8)*.033);
       c.shells[2].scale.setScalar(.73+flux*.30);
@@ -102,7 +104,7 @@ export function createComets(T,scene) {
         const arc=s.roll+time*.24;
         const spread=2+Math.sqrt(u)*14;
         p.copy(head).addScaledVector(out,Math.pow(u,1.43)*60).addScaledVector(side,Math.cos(arc)*spread*s.jitter).addScaledVector(cap,Math.sin(arc)*spread*s.jitter);
-        particles(c.throat,i,p);
+        particles(c.throat,i,p,origin);
       }
       for(let i=0;i<c.ions.n;i++){
         const s=c.ionSeeds[i],u=(s.u+time*.133*s.speed)%1;
@@ -112,7 +114,7 @@ export function createComets(T,scene) {
         p.copy(head).addScaledVector(out,length)
           .addScaledVector(side,Math.cos(arc)*width)
           .addScaledVector(cap,Math.sin(arc)*width - u*u*14);
-        particles(c.ions,i,p);
+        particles(c.ions,i,p,origin);
       }
       for(let i=0;i<c.dust.n;i++){
         const s=c.dustSeeds[i],u=(s.u+time*.075*s.speed)%1;
@@ -123,7 +125,7 @@ export function createComets(T,scene) {
         p.copy(past).addScaledVector(dustVector,dustLen)
           .addScaledVector(side,Math.cos(s.roll)*spread)
           .addScaledVector(cap,Math.sin(s.roll)*spread);
-        particles(c.dust,i,p);
+        particles(c.dust,i,p,origin);
       }
       c.throat.buffer.needsUpdate=c.ions.buffer.needsUpdate=c.dust.buffer.needsUpdate=true;
     }

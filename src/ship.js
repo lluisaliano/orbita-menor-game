@@ -1,4 +1,6 @@
-/** A small, hand-painted procedural courier. Flight convention: -Z forward. */
+import { createBrakeExhaust, brakeNozzles } from "./engine-effects.js";
+
+/** A small, hand-painted procedural expedition craft; -Z points forward. */
 function makePaint(T) {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -56,6 +58,30 @@ function makePaint(T) {
   for(const x of [76,435]){
     ctx.save();ctx.translate(x,300);ctx.rotate(x<240?-.05:.05);
     ctx.font="800 42px sans-serif";ctx.textAlign="center";ctx.fillStyle="#293938";ctx.fillText("07",0,0);ctx.restore();
+  }
+  // Lapped ceramic panels: each has its own enamel tint, gasket and bare-metal bolt heads.
+  for(let col=0;col<6;col++){
+    const x=17+col*80;
+    for(let row=0;row<5;row++){
+      const y=25+row*91+((col%2)*12);
+      const w=60+n()*14,h=58+n()*14;
+      const recess=ctx.createLinearGradient(x,y,x+w,y+h);
+      recess.addColorStop(0,"#fff9e42e");
+      recess.addColorStop(.63,"#a4aaa309");
+      recess.addColorStop(1,"#303a3e68");
+      ctx.fillStyle=recess;ctx.fillRect(x,y,w,h);
+      ctx.strokeStyle="#4a535257";ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+      ctx.strokeStyle="#fff6de73";ctx.lineWidth=.8;ctx.strokeRect(x+1.6,y+1.6,w-3,h-3);
+      for(const ix of [x+6,x+w-6])for(const iy of [y+6,y+h-6]){
+        ctx.fillStyle="#525957ba";ctx.beginPath();ctx.arc(ix,iy,2.1,0,tau);ctx.fill();
+        ctx.fillStyle="#e9e9d8e0";ctx.fillRect(ix-1,iy-1,2.3,.75);
+      }
+    }
+  }
+  for(const x of [37,467]) {
+    const scorching=ctx.createRadialGradient(x,469,1,x,469,73);
+    scorching.addColorStop(0,"#231b26bb");scorching.addColorStop(.38,"#513a35a2");scorching.addColorStop(1,"#56332d00");
+    ctx.fillStyle=scorching;ctx.fillRect(Math.max(0,x-77),387,154,125);
   }
   // Fine brushed marks and overlapping inspection decals on the painted panels.
   for(let i=0;i<1700;i++){
@@ -155,12 +181,15 @@ export function buildShip(T){
   const blue=lit("#78e9fd");
   const aftWarning=std("#f08644",{metalness:.18,roughness:.48});
   const painted=hull.clone();
+  painted.envMapIntensity=.70;
   const map=makePaint(T);
-  if(map){painted.map=map;painted.bumpMap=map;painted.bumpScale=.046;painted.needsUpdate=true;}
-  ship.add(new T.Mesh(bulkheads(T,[
-    [-2.75,.41,.13,.28],[-2.25,.84,.48,.55],[-1.28,1.31,.69,.66],[-.37,1.44,.68,.73],
-    [.75,1.37,.59,.65],[1.65,1.06,.47,.47],[2.15,.84,.30,.39],
-  ]),painted));
+  if(map){map.wrapS=T.RepeatWrapping;painted.map=map;painted.bumpMap=map;painted.bumpScale=.032;painted.needsUpdate=true;}
+  const shell=bulkheads(T,[
+    [-2.88,.22,.11,.21],[-2.64,.52,.245,.37],[-2.20,.79,.43,.50],[-1.64,1.14,.62,.62],
+    [-1.17,1.33,.68,.64],[-.41,1.42,.70,.70],[.23,1.39,.66,.68],[.83,1.31,.59,.61],
+    [1.31,1.22,.50,.53],[1.72,1.00,.40,.45],[2.14,.83,.30,.36],
+  ],-2.88,2.14);
+  ship.add(new T.Mesh(shell,painted));
 
   const batch=pack(T,ship),add=batch.add;
   const box=new T.BoxGeometry(1,1,1);
@@ -170,11 +199,17 @@ export function buildShip(T){
   const inset=new T.CylinderGeometry(.49,.49,1,10);
   const torus=new T.TorusGeometry(.36,.085,6,12);
   const rev=Math.PI/2;
-  // Glass and metal coaming. Separate window trim reads even without textures.
-  add(sphere,navy,0,.49,-.94,0,0,0,1.00,.66,1.23);
-  add(sphere,dark,0,.62,-1.03,0,0,0,.85,.66,1.23);
-  add(sphere,highlight,-.23,.83,-1.31,0,-.17,-.27,.45,.43,.70);
-  add(box,silver,0,1.102,-1.25,0,0,0,.062,.060,1.20);
+  // A low panoramic canopy seats into the forward fuselage, with metal
+  // mullions, tinted glazing and separate side-quarter windows.
+  add(sphere,navy,0,.53,-1.20,0,0,0,.93,.60,1.42);
+  add(sphere,dark,0,.65,-1.25,0,0,0,.815,.545,1.36);
+  add(sphere,highlight,-.24,.854,-1.63,.023,-.15,-.34,.384,.277,.82);
+  add(box,silver,0,1.121,-1.49,.12,0,0,.055,.061,1.23);
+  add(box,navy,0,1.114,-.82,-.14,0,0,.83,.075,.09);
+  for (const sign of [-1,1]) {
+    add(box,dark,sign*.77,.702,-.72,-.16,sign*.18,sign*.55,.17,.115,.50);
+    add(box,navy,sign*.65,.89,-.81,-.12,sign*.13,sign*.41,.083,.061,.55);
+  }
 
   // Visible rescue markings sit aft of the canopy, right in the chase view.
   add(box,stripe,0,.608,.66,.047,0,0,.57,.11,1.27);
@@ -189,10 +224,27 @@ export function buildShip(T){
     add(box,navy,sign*2.36,-.16,.60,0,sign*.20,sign*.11,.15,.23,.81);
     add(ball,sign===-1?red:green,sign*2.41,-.052,.32,0,0,0,.155,.13,.19);
 
+    const mount=brakeNozzles.find(q=>q.sign===sign);
+    const collar=new T.TorusGeometry(.164,.052,6,12);
+    add(round,painted,mount.x,mount.y,mount.z+.40,rev,0,0,.58,.77,.58);
+    add(inset,navy,mount.x,mount.y,mount.z+.041,rev,0,0,.52,.15,.52);
+    add(collar,aftWarning,mount.x,mount.y,mount.z,0,0,0,1,1,1);
+    add(inset,dark,mount.x,mount.y,mount.z-.016,rev,0,0,.19,.075,.19);
+    add(box,navy,sign*1.52,-.52,-.55,.14,0,sign*.11,.24,.14,1.42);
+    add(box,silver,sign*1.54,-.48,-.30,.06,0,sign*.12,.07,.07,1.09);
+    // Riveted airframe strakes and an enamel-tagged lower service panel.
+    add(box,hull,sign*.96,.428,.21,0,0,sign*-.50,.20,.10,1.21);
+    add(box,navy,sign*.96,.447,.42,0,0,sign*-.50,.083,.12,.57);
+    for(let i=0;i<4;i++)add(box,silver,sign*.956,.495,.21+i*.13,0,0,sign*-.50,.095,.044,.035);
+    add(box,painted,sign*.69,-.531,-.78,-.10,.09,sign*-.28,.54,.092,.89);
+    add(box,aftWarning,sign*.73,-.595,-.825,-.10,.09,sign*-.28,.15,.036,.65);
+
     // Gimballed aft engines with dark throat, copper rims and central blue core.
     add(round,hull,sign*1.23,-.24,.963,rev,0,0,1.19,1.67,1.19);
     add(inset,navy,sign*1.23,-.24,1.69,rev,0,0,1.1,.41,1.1);
     add(torus,sunPanel,sign*1.23,-.24,1.92,0,0,0,1.11,1.11,.94);
+    add(torus,silver,sign*1.23,-.24,1.781,0,0,0,1.54,1.54,1.04);
+    add(torus,aftWarning,sign*1.23,-.24,1.57,0,0,0,1.62,1.62,.84);
     add(inset,dark,sign*1.23,-.24,1.94,rev,0,0,.55,.09,.55);
     add(inset,blue,sign*1.23,-.24,2.01,rev,0,0,.27,.09,.27);
     add(box,navy,sign*1.235,.323,.96,0,0,0,.39,.07,.63);
@@ -230,6 +282,6 @@ export function buildShip(T){
   sparkGeometry.setAttribute("position",new T.BufferAttribute(new Float32Array(36*3),3).setUsage(T.DynamicDrawUsage));
   const sparks=new T.Points(sparkGeometry,new T.PointsMaterial({color:"#fdd09d",transparent:true,opacity:.35,size:.13,depthWrite:false,blending:T.AdditiveBlending}));
   sparks.frustumCulled=false;sparks.visible=false;ship.add(sparks);
-  const exhaust={flame,outer,core,engine:blue,halo,sparks,level:0};
+  const exhaust={flame,outer,core,engine:blue,halo,sparks,level:0,braking:createBrakeExhaust(T,ship)};
   return {ship,flame,hull,stripe,dark,exhaust};
 }

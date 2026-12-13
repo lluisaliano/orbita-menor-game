@@ -62,8 +62,8 @@ export class SoftwareRenderer {
     const vertices=Array.from({length:a.count},(_,i)=>this.project(a.getX(i),a.getY(i),a.getZ(i),m,w,h));
     const base=mat.color??new T.Color(mat.uniforms?.clock?"#ffaa4f":"#aaaaaa");
     const color=new T.Color(base),tint=new T.Color(),p0=new T.Vector3(),p1=new T.Vector3(),p2=new T.Vector3(),light=new T.Vector3(.5,.8,.42).normalize();
-    const solar=this.solarLight&&this.origin.setFromMatrixPosition(model).lengthSq()>180**2;
-    if(solar)light.copy(this.origin).normalize().negate();
+    const solar=this.solarLight&&Boolean(this.sunDirection);
+    if(solar)light.copy(this.sunDirection);
     const primitiveCount=(idx?.count??a.count)/3;
     for(let f=0;f<primitiveCount;f++){
       let i=f*3,j=i+1,k=i+2;
@@ -132,6 +132,7 @@ export class SoftwareRenderer {
   }
   render(scene,camera) {
     this.solarLight=scene.userData.solarLight===true;
+    this.sunDirection=scene.userData.sunDirection;
     camera.updateMatrixWorld();scene.updateMatrixWorld();this.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.vp);
     const {ctx}=this,{width:w,height:h}=this.canvas;this.rows.length=0;
