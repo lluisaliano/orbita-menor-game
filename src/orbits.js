@@ -1,4 +1,6 @@
 import { orbitalPeriod } from "./gravity.js";
+export const PLANET_SCALE=2;
+export const planetRadius=baseRadius=>baseRadius*PLANET_SCALE;
 const TAU=2*Math.PI;
 const wrap=x=>((x+Math.PI)%TAU+TAU)%TAU-Math.PI;
 
@@ -31,7 +33,8 @@ export function planetaryOrbits(planets){
     [2180,.029,.19,-.085],
   ];
   return planets.map((planet,i)=>{
-    const [radius,eccentricity,axis,inclination]=layout[i];
+    const [baseRadius,eccentricity,axis,inclination]=layout[i];
+    const radius=baseRadius*PLANET_SCALE;
     const period=orbitalPeriod(radius);
     return {radius,eccentricity,period,axis,inclination,phase:Math.atan2(planet.center.z,planet.center.x)-axis};
   });

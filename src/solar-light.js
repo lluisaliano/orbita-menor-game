@@ -20,11 +20,11 @@ export function groundLight(T,scene,renderer,enabled,coarse){
       o.castShadow=value;o.receiveShadow=value;
     });
   }
-  return (p,body,landed,ship,astronaut,sunCenter)=>{
+  return (p,body,landed,ship,astronaut)=>{
     const hasBody=body&&!!body.surfaceMesh;
     const dist=hasBody?radial.subVectors(p,body.center).length():0;
     const gap=hasBody&&dist>0?dist-body.radiusAt(radial.multiplyScalar(1/dist)):Infinity;
-    incoming.subVectors(sunCenter,p).normalize();
+    incoming.copy(p).normalize().negate();
     const day=hasBody?radial.dot(incoming):0;
     const chosen=hasBody&&(landed||gap<20)&&day>.025?body:null;
     if(active!==chosen){
@@ -39,6 +39,6 @@ export function groundLight(T,scene,renderer,enabled,coarse){
     sunKey.target.position.copy(p);
     sunKey.position.copy(p).addScaledVector(incoming,83);
     // Real directional shadows for key objects, over the point Sun's ambient fill.
-    sunKey.intensity=(1.68-Math.min(1,p.distanceTo(sunCenter)/7.5e6)*.62)*Math.min(1,day*2.7);
+    sunKey.intensity=(1.68-Math.min(1,p.length()/2700)*.62)*Math.min(1,day*2.7);
   };
 }

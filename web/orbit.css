@@ -292,27 +292,3 @@ kbd {
   .mission h2 { font-size: clamp(26px, 8vmin, 35px); margin-block: 8px; }
   .mission p { margin-bottom: 10px; }
 }
-
-/* Cruise controls use the same compact instrument header on mouse and touch. */
-.tools { display: flex; gap: .45rem; align-items: flex-start; }
-.cruise-controls { display: flex; align-items: stretch; }
-#lightFactor {
-  min-height: 44px; padding: 6px 6px; color: var(--text);
-  border: 1px solid var(--line-strong); border-radius: 2px 0 0 2px;
-  background: #122026; font: 645 .86rem var(--mono); cursor: pointer;
-}
-#lightFactor:focus-visible { outline: 2px solid #fff0ba; outline-offset: 3px; z-index: 1; }
-#cruiseButton, #manualButton { border-left: 0; border-radius: 0; }
-#manualButton { border-radius: 0 2px 2px 0; }
-#cruiseButton[aria-pressed=true], #manualButton[aria-pressed=true] { border-color: var(--signal); color: var(--signal); }
-#cruiseEta:not(:empty) { display: block; margin-top: 3px; font-size: .65rem; color: var(--signal); }
-#cruiseEta:empty { display: none; }
-@media (max-width: 550px) {
-  .tools { flex-direction: column-reverse; align-items: flex-end; gap: .3rem; }
-  .cruise-controls { white-space: nowrap; }
-  #navigation { top: calc(var(--edge-top) + 99px); }
-  #cruiseButton, #manualButton { padding-inline: 8px; }
-  .identity { padding-right: 5px; }
-}
-
-@media (max-width: 380px) { .identity .mark { display: none; } .cruise-controls button { font-size: .79rem; } }

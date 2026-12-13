@@ -5,8 +5,8 @@ import { flightGestures } from "./flight-gestures.js";
 import { buildShip } from "./ship.js";
 import { animateExhaust } from "./engine-effects.js";
 import { animateAstronaut, buildAstronaut } from "./astronaut.js";
-import { sampleOrbit } from "./orbits.js";
-import { planetMu } from "./gravity.js";
+import { planetaryOrbits, planetRadius, sampleOrbit } from "./orbits.js";
+import { SUN_MU,planetMu } from "./gravity.js";
 import { loadFlightPhysics } from "./flight-physics.js";
 import { groundLight } from "./solar-light.js";
 import { atmosphere, speedDust, starBelt } from "./space-atmosphere.js";
@@ -14,38 +14,34 @@ import { createComets } from "./comets.js";
 import { detailPlanet,immersiveSky,solarProminences,makeContactShadow } from "./surface-detail.js";
 import { buildExtraPlanet } from "./extra-worlds.js";
 import { chaseFrame, followHeading } from "./chase-camera.js";
-import {
-  AU_KM,KM_PER_UNIT,LIGHT_KM_S,SUN_RADIUS_KM,scaledRadius,realOrbit,
-  kmDistance,lightMultiplier,cruiseUnitsPerSecond,cruiseETA,safetyStop,cruiseStep,manualCruiseSpeed,
-} from "./solar-scale.js";
 const $ = id => document.getElementById(id);
 const canvas = $("space"), nav = $("navigation"), overlay = $("dialog");
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 const clamp = (x,a,b) => Math.max(a,Math.min(x,b));
 const smooth = (r,d) => 1-Math.exp(-r*d);
-const lux = {id:"sol", name:"Sol", hint:"Zona letal", center:V(), radius:SUN_RADIUS_KM/KM_PER_UNIT, color:"#ffb35b"};
+const lux = {id:"sol", name:"Sol", hint:"Zona letal", center:V(), radius:105, color:"#ffb35b"};
 const planets = [
-  {id:"brasa",name:"Brasa",hint:"Volcán activo",kind:"volcano",center:V(),color:"#e17d54",landmark:V(.23,.36,.91)},
-  {id:"caliza",name:"Caliza",hint:"Cueva de cristal",kind:"cave",center:V(),color:"#72b5c5",landmark:V(.62,.27,-.55)},
-  {id:"musgo",name:"Musgo",hint:"Bosque y monolito",kind:"forest",center:V(),color:"#a6bf78",landmark:V(.13,.41,.88)},
-  {id:"escarcha",name:"Escarcha",hint:"Agujas de hielo",kind:"ice",center:V(),color:"#a6d9eb",landmark:V(-.25,.40,.86).normalize()},
-  {id:"anillo",name:"Anillo",hint:"Dunas y anillos de polvo",kind:"ring",center:V(),color:"#e5b176",landmark:V(-.52,.62,.48).normalize()},
-  {id:"marea",name:"Marea",hint:"Islas entre arrecifes",kind:"tide",center:V(),color:"#63c5c3",landmark:V(.63,.39,.66).normalize()},
-  {id:"umbral",name:"Umbral",hint:"Basalto luminiscente",kind:"basalt",center:V(),color:"#9676bb",landmark:V(.77,.40,.49).normalize()},
+  {id:"brasa",name:"Brasa",hint:"Volcán activo",kind:"volcano",center:V(480,20,205),radius:78,color:"#e17d54",landmark:V(.23,.36,.91)},
+  {id:"caliza",name:"Caliza",hint:"Cueva de cristal",kind:"cave",center:V(-398,45,300),radius:84,color:"#72b5c5",landmark:V(.62,.27,-.55)},
+  {id:"musgo",name:"Musgo",hint:"Bosque y monolito",kind:"forest",center:V(-70,-12,-525),radius:66,color:"#a6bf78",landmark:V(.13,.41,.88)},
+  {id:"escarcha",name:"Escarcha",hint:"Agujas de hielo",kind:"ice",center:V(112,280,395),radius:72,color:"#a6d9eb",landmark:V(-.25,.40,.86).normalize()},
+  {id:"anillo",name:"Anillo",hint:"Dunas y anillos de polvo",kind:"ring",center:V(390,-68,-344),radius:74,color:"#e5b176",landmark:V(-.52,.62,.48).normalize()},
+  {id:"marea",name:"Marea",hint:"Islas entre arrecifes",kind:"tide",center:V(-435,-170,-205),radius:69,color:"#63c5c3",landmark:V(.63,.39,.66).normalize()},
+  {id:"umbral",name:"Umbral",hint:"Basalto luminiscente",kind:"basalt",center:V(-280,230,-394),radius:63,color:"#9676bb",landmark:V(.77,.40,.49).normalize()},
 ];
+for(const planet of planets)planet.radius=planetRadius(planet.radius);
 const bodies = [...planets,lux];
-for(const p of planets)p.radius=scaledRadius(p.id);
+const orbitSpecs=planetaryOrbits(planets);
 let orbitalTime=0;
 const newWorldKinds=new Set(["ice","ring","tide","basalt"]);
 const keys = new Set(), visits = new Set();
 let touchPower=0;
-const origin=V(), pos=V(), velocity=V(), forward=V(), normal=V(0,1,0), person=V(), cavePos=V();
+const pos=V(), velocity=V(), forward=V(), normal=V(0,1,0), person=V(), cavePos=V();
 const frameTarget=V(), right=V(), heading=V(), accel=V(), camIdeal=V(), sceneFocus=V(), localUp=V(), delta=V();
 const rotation = new T.Matrix4(), targetQuat = new T.Quaternion(), zero=V();
 const frameChase=chaseFrame(), smoothHeading=followHeading();
 const scene=new T.Scene(), caveScene=new T.Scene();
 const orbitOffset=V(), landingVelocity=V(), gravAccel=V();
-const shift=V(), cruiseTarget=V(), cruiseDirection=V(), solarDirection=V();
 scene.background=new T.Color("#071321");scene.userData.solarLight=true; caveScene.background=new T.Color("#050b12");
 caveScene.fog = new T.FogExp2("#0a1421",.038);
 const camera = new T.PerspectiveCamera(61,1,.20,11000);
@@ -64,16 +60,15 @@ renderer.toneMappingExposure=1.19;
 const textures=new T.TextureLoader();
 const anisotropy=gl?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;
 immersiveSky(T,scene,!!gl,textures);
-const solarVisual=new T.Group();scene.add(solarVisual);
-const updateProminences=solarProminences(T,solarVisual);
+const updateProminences=solarProminences(T,scene);
 const shipShadow=gl?makeContactShadow(T,scene):null;
 const astronautShadow=gl?makeContactShadow(T,scene):null;
 scene.add(new T.HemisphereLight("#dae7fb","#594752",.43));
 const rim=new T.DirectionalLight("#b3ccf2",.33);rim.position.set(-350,550,480);scene.add(rim);
-const sunLight=new T.DirectionalLight("#fff0d6",1.55);
-scene.add(sunLight,sunLight.target);
+const sunLight=new T.PointLight("#fff0d6",1_080_000,0,2);
+scene.add(sunLight);
 const updateGroundLight=groundLight(T,scene,renderer,!!gl,coarsePointer);
-const starBall = new T.Mesh(new T.IcosahedronGeometry(105,4), new T.ShaderMaterial({
+const starBall = new T.Mesh(new T.IcosahedronGeometry(lux.radius,4), new T.ShaderMaterial({
   uniforms:{clock:{value:0}},vertexShader:`varying vec3 p; void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform float clock;varying vec3 p;
     float hash(vec3 q){q=fract(q*0.3183099+vec3(.11,.35,.47));q*=17.;return fract(q.x*q.y*q.z*(q.x+q.y+q.z));}
@@ -91,7 +86,7 @@ const starBall = new T.Mesh(new T.IcosahedronGeometry(105,4), new T.ShaderMateri
       gl_FragColor=vec4(hot,1.);
     }`
 }));
-solarVisual.add(starBall);
+scene.add(starBall);
 function glowTexture(inner,outer){
   const c=document.createElement("canvas");c.width=c.height=128;
   const x=c.getContext("2d"),g=x.createRadialGradient(64,64,3,64,64,64);
@@ -100,7 +95,7 @@ function glowTexture(inner,outer){
   return new T.CanvasTexture(c);
 }
 const aura=new T.Sprite(new T.SpriteMaterial({map:glowTexture("rgba(255,211,99,.9)","rgba(253,118,45,.31)"),transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.85}));
-aura.scale.setScalar(475);aura.material.opacity=.62; aura.renderOrder=-2;solarVisual.add(aura);
+aura.scale.setScalar(475);aura.material.opacity=.62; aura.renderOrder=-2;scene.add(aura);
 function starfield(){
   let seed=273; const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   for(let bucket=0;bucket<3;bucket++){
@@ -114,21 +109,20 @@ function starfield(){
   }
 }
 starfield();if(!gl)starBelt(T,scene);
-for (const p of planets){
-  p.orbit=realOrbit(p.id);p.orbitVelocity=V();p.worldCenter=V();p.previousCenter=V();
+for (const [i,p] of planets.entries()){
+  p.orbit=orbitSpecs[i];p.orbitVelocity=V();p.previousCenter=V();
   p.mu=planetMu(p);p.minRadius2=(p.radius*.90)**2;
-  sampleOrbit(p.orbit,0,p.worldCenter,p.orbitVelocity);
-  p.center.copy(p.worldCenter);
+  sampleOrbit(p.orbit,0,p.center,p.orbitVelocity);
   p.previousCenter.copy(p.center);
   Object.assign(p,newWorldKinds.has(p.kind)?buildExtraPlanet(T,p):buildPlanet(T,p));
   p.group.position.copy(p.center);scene.add(p.group);
   p.surfaceMesh=detailPlanet(T,p,!!gl,textures,anisotropy);
   if(gl)atmosphere(T,p);
 }
-lux.mu=1.3271244e11/(KM_PER_UNIT**3);lux.minRadius2=(lux.radius*.92)**2;
+lux.mu=SUN_MU;lux.minRadius2=(lux.radius*.92)**2;
 const comets=createComets(T,scene);
 const cometTargets=comets.comets.map((c,i)=>({
-  id:"cometa-"+i,name:c.spec.name,hint:"Cometa en órbita",center:V(),radius:5,
+  id:"cometa-"+i,name:c.spec.name,hint:"Cometa en órbita",center:c.head,radius:5,
   color:i?"#b6d2fb":"#7be0fb",comet:c,
 }));
 const destinations=[...bodies,...cometTargets];
@@ -137,8 +131,7 @@ function advanceOrbits(dt){
   orbitalTime+=dt;
   for(const p of planets){
     p.previousCenter.copy(p.center);
-    sampleOrbit(p.orbit,orbitalTime,p.worldCenter,p.orbitVelocity);
-    p.center.copy(p.worldCenter).sub(origin);
+    sampleOrbit(p.orbit,orbitalTime,p.center,p.orbitVelocity);
     p.group.position.copy(p.center);
     if(p===localPlanet&&(phase==="landed"||phase==="foot"||phase==="cave")){
       orbitOffset.subVectors(p.center,p.previousCenter);
@@ -146,21 +139,6 @@ function advanceOrbits(dt){
       if(phase!=="landed")person.add(orbitOffset);
     }
   }
-}
-function recenter(offset){
-  origin.add(offset);
-  pos.sub(offset);
-  person.sub(offset);
-  lux.center.sub(offset);
-  for(const p of planets){
-    p.center.sub(offset);p.previousCenter.sub(offset);
-    p.group.position.copy(p.center);
-  }
-  for(const c of cometTargets)c.center.sub(offset);
-  camera.position.sub(offset);
-}
-function cometCenter(target,out){
-  return target.comet.orbit(orbitalTime,out).sub(origin);
 }
 const caveWorld=buildCave(T);
 caveScene.add(caveWorld.group??caveWorld);
@@ -177,127 +155,9 @@ boomGeometry.setAttribute("position",new T.BufferAttribute(boomValues,3).setUsag
 const boom=new T.Points(boomGeometry,new T.PointsMaterial({color:"#ffb451",size:5,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending}));
 boom.frustumCulled=false;boom.visible=false;scene.add(boom);
 let phase="flight",selected=planets[0],localPlanet=null, holdScreen="",clock=0, last=performance.now(), refresh=0, messageUntil=0, boomAt=0, pressedAim=false, approach=null, camReset=true, caveYaw=0,cavePitch=0, viewYaw=0;
-let cruise=null, cruiseBrake=0, manualCruise=false, manualSpeed=0;
-const multiplierControl=$("lightFactor"), cruiseButton=$("cruiseButton"), manualButton=$("manualButton");
-function speedFactor(){return lightMultiplier(multiplierControl.value);}
-function positionTarget(target,out){
-  return target.comet?cometCenter(target,out):out.copy(target.center);
-}
-function safeRadius(body){
-  return body.radius+(body===lux?lux.radius*.08:Math.max(12,body.radius*.20));
-}
-function arrivalRadius(target){
-  if(target.comet)return target.radius+100;
-  const up=radial(target);
-  return target.radiusAt(up.lengthSq()?up:target.landmark)+96;
-}
-function startCruise(){
-  if(holdScreen||phase!=="flight")return;
-  if(cruise){stopCruise("Crucero cancelado.");return;}
-  if(selected===lux){setNotice("Para acercarte al Sol, activa Manual y da gas. Es una zona letal.");return;}
-  const distance=positionTarget(selected,cruiseTarget).distanceTo(pos);
-  if(distance<=arrivalRadius(selected)+4){setNotice("Ya estás cerca de "+selected.name+". Elige otro destino en Carta.");setNav(true);return;}
-  manualCruise=false;manualSpeed=0;approach=null;pressedAim=false;cruise=selected;
-  setNotice("Crucero de ficción · "+selected.name);
-}
-function startManualCruise(){
-  if(holdScreen||phase!=="flight")return;
-  if(manualCruise){stopCruise("Crucero manual desactivado.");return;}
-  cruise=null;approach=null;manualCruise=true;manualSpeed=0;
-  // A deliberate Sol selection gives an initial heading only. Steering
-  // immediately overrides it; there is no target-following in manual mode.
-  if(pressedAim&&selected===lux){
-    forward.copy(lux.center).sub(pos).normalize();
-    if(Math.abs(normal.dot(forward))>.95)normal.copy(tangent(zero.set(0,1,0),forward));
-    camReset=true;
-  }
-  pressedAim=false;setNav(false);
-  setNotice("Manual · mantén W o desliza arriba a la izquierda para dar gas.",4500);
-}
-function stopCruise(message,arrival){
-  cruise=null;manualCruise=false;manualSpeed=0;cruiseBrake=1;camReset=true;
-  velocity.copy(arrival&&!arrival.comet?arrival.orbitVelocity:zero.set(0,0,0));
-  if(arrival?.comet){
-    arrival.comet.orbit(orbitalTime+.1,heading).sub(arrival.comet.orbit(orbitalTime,frameTarget));
-    velocity.copy(heading).multiplyScalar(10);
-  }
-  if(message)setNotice(message);
-}
-function advanceCruise(dt){
-  positionTarget(cruise,cruiseTarget);
-  cruiseDirection.copy(cruiseTarget).sub(pos);
-  const distance=cruiseDirection.length();
-  cruiseDirection.normalize();forward.copy(cruiseDirection);
-  if(Math.abs(normal.dot(forward))>.95)normal.copy(tangent(zero.set(0,1,0),forward));
-  const {step,arrived}=cruiseStep(distance,cruiseUnitsPerSecond(speedFactor()),dt,arrivalRadius(cruise));
-  let stop=Infinity,hazard=null;
-  for(const body of bodies){
-    if(body===cruise)continue;
-    const hit=safetyStop(pos,cruiseDirection,step,body.center,safeRadius(body));
-    if(hit<stop){stop=hit;hazard=body;}
-  }
-  if(hazard){
-    pos.addScaledVector(cruiseDirection,Math.max(0,stop-2));
-    recenter(shift.copy(pos));
-    stopCruise("Crucero interrumpido: la trayectoria pasa demasiado cerca de "+hazard.name+".");
-    return;
-  }
-  pos.addScaledVector(cruiseDirection,step);
-  recenter(shift.copy(pos));
-  if(arrived){
-    const target=cruise;
-    stopCruise("Llegada a "+target.name+" · vuelo local.",target);
-    // Keep the near-side arrival facing the destination; manual flight can
-    // approach the surface without carrying faster-than-light momentum.
-    if(!target.comet)normal.copy(tangent(radial(target),forward));
-  }
-}
-function advanceManualCruise(dt){
-  const turnX=(keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0);
-  if(turnX)turn(turnX*dt*1.6,0);
-  if(pressedAim){
-    heading.copy(positionTarget(selected,frameTarget)).sub(pos);
-    if(heading.lengthSq()>0){
-      forward.copy(heading).normalize();
-      if(Math.abs(normal.dot(forward))>.95)normal.copy(tangent(zero.set(0,1,0),forward));
-    }
-    pressedAim=false;
-  }
-  const old=manualSpeed;
-  manualSpeed=manualCruiseSpeed(old,cruiseUnitsPerSecond(speedFactor()),powerForward(),dt);
-  const step=Math.min((old+manualSpeed)*.5,cruiseUnitsPerSecond(speedFactor()))*dt;
-  if(step<=0)return;
-  let stop=Infinity,hazard=null;
-  for(const body of bodies){
-    // Unlike guided cruise, the player may fly towards the real solar
-    // radius. A swept intersection prevents tunnelling through the Sun.
-    const hit=safetyStop(pos,forward,step,body.center,body===lux?lux.radius+12:safeRadius(body));
-    if(hit<stop){stop=hit;hazard=body;}
-  }
-  if(hazard===lux){
-    pos.addScaledVector(forward,stop);
-    recenter(shift.copy(pos));stopCruise();
-    explode("Incineración solar");return;
-  }
-  if(hazard){
-    pos.addScaledVector(forward,Math.max(0,stop-2));
-    recenter(shift.copy(pos));
-    stopCruise("Límite de proximidad · vuelo local cerca de "+hazard.name+".",hazard);return;
-  }
-  pos.addScaledVector(forward,step);recenter(shift.copy(pos));
-}
+let mostRecentOrigin=null;
 const flight=await loadFlightPhysics(bodies,gravAccel);
 const format = new Intl.NumberFormat("es-ES",{maximumFractionDigits:0});
-const decimal = new Intl.NumberFormat("es-ES",{maximumFractionDigits:2});
-function displayDistance(units){
-  const km=kmDistance(Math.max(0,units));
-  return km>=AU_KM*.1?decimal.format(km/AU_KM)+" UA":format.format(km)+" km";
-}
-function displayETA(seconds){
-  if(seconds<60)return format.format(Math.ceil(seconds))+" s";
-  const minutes=Math.ceil(seconds/60);
-  return minutes<60?format.format(minutes)+" min":Math.floor(minutes/60)+" h "+minutes%60+" min";
-}
 function setNotice(text,forMs=3600){$("notice").textContent=text;messageUntil=performance.now()+forMs;}
 function show(title,text,button,label,type){
   holdScreen=type; clearInputs();
@@ -308,7 +168,6 @@ function show(title,text,button,label,type){
 function hide(){overlay.hidden=true;holdScreen="";canvas.focus?.();}
 function orient(p,closeNav=true){
   selected=p;
-  if(cruise&&cruise!==selected)stopCruise("Crucero cancelado al cambiar de destino.");
   if(phase==="flight"){
     pressedAim=true;
     if(closeNav)setNav(false);
@@ -321,7 +180,7 @@ function updateNav(){
   $("discovered").textContent=visits.size+" / "+planets.length;
   for(const p of destinations){
     p.button.setAttribute("aria-pressed",String(p===selected));
-    p.caption.textContent=(visits.has(p.id)?"✓ ":"")+p.hint+" · "+displayDistance(positionTarget(p,frameTarget).distanceTo(pos));
+    p.caption.textContent=visits.has(p.id)?"✓ "+p.hint:p.hint;
   }
 }
 for(const p of destinations){
@@ -333,8 +192,7 @@ for(const p of destinations){
 }
 function reset(){
   clearInputs();
-  const p=planets[0];phase="flight";localPlanet=null;approach=null;cruise=null;manualCruise=false;manualSpeed=0;cruiseBrake=0;selected=p;pressedAim=true;viewYaw=0;
-  recenter(shift.copy(p.center));
+  const p=planets[0];phase="flight";localPlanet=null;approach=null;selected=p;pressedAim=true;viewYaw=0;
   pos.copy(p.center).addScaledVector(p.landmark,p.radiusAt(p.landmark)+91);
   velocity.copy(p.orbitVelocity);forward.copy(p.center).sub(pos).normalize();normal.set(0,1,0);
   ship.visible=true;boom.visible=false;camReset=true;personModel.visible=false;updateNav();
@@ -408,7 +266,6 @@ function explode(reason){
 function perform(){
   if(holdScreen){$("dialogButton").click();return;}
   if(phase==="flight"){
-    if(cruise||manualCruise){stopCruise("Crucero cancelado.");return;}
     if(approach){approach=null;setNotice("Maniobra cancelada.");return;}
     const {body,gap}=nearest();
     if(body===lux){setNotice("No se puede aterrizar en el sol.");return;}
@@ -428,14 +285,11 @@ function powerForward(){return keys.has("KeyW")||keys.has("ArrowUp") ? 1 : Math.
 function powerBrake(){return keys.has("KeyS")||keys.has("ArrowDown") ? 1 : Math.max(0,-touchPower);}
 function walkEffort(){return Math.max(Math.abs(powerForward()-powerBrake()),keys.has("KeyA")||keys.has("KeyD")?1:0);}
 $("action").addEventListener("click",perform);
-cruiseButton.addEventListener("click",startCruise);
-manualButton.addEventListener("click",startManualCruise);
-multiplierControl.addEventListener("change",()=>{multiplierControl.value=String(speedFactor());});
 const liftoff=document.createElement("button");liftoff.id="liftoff";liftoff.type="button";liftoff.className="primary";liftoff.textContent="Despegar";
 $("action").after(liftoff);liftoff.addEventListener("click",depart);
 $("navToggle").addEventListener("click",()=>setNav(nav.hidden));
 $("helpToggle").addEventListener("click",()=>{
-  show("Controles de vuelo","Táctil · Desliza arriba en la mitad izquierda para empujar y abajo para frenar. Cuanto más lejos del punto de inicio, más fuerza. Suelta para dejar de empujar. Arrastra en la mitad derecha para dirigir la nave. Puedes usar los dos dedos a la vez.\n\nTeclado · W acelera, S frena. A y D desplazan, arrastra para girar y Mayús da más empuje. Elige un destino en Carta y pulsa L o Crucero para viaje guiado. Para pilotar tú, pulsa Manual o M y da gas con W o el gesto izquierdo. Puedes fijar el Sol en Carta, pero se destruye la nave si lo alcanzas. S, el gesto de freno o Escape devuelven al vuelo local. Al acercarte, usa E o el control contextual para aterrizar, bajar o entrar en la cueva.","Seguir explorando","MANUAL DE VUELO","help");
+  show("Controles de vuelo","Táctil · Desliza arriba en la mitad izquierda para empujar y abajo para frenar. Cuanto más lejos del punto de inicio, más fuerza. Suelta para dejar de empujar. Arrastra en la mitad derecha para dirigir la nave. Puedes usar los dos dedos a la vez.\n\nTeclado · W acelera, S frena. A y D desplazan, arrastra para girar y Mayús da más empuje. Al acercarte, usa E o el control contextual para aterrizar, bajar o entrar en la cueva.","Seguir explorando","MANUAL DE VUELO","help");
 });
 $("dialogButton").addEventListener("click",()=>{
   const screen=holdScreen;hide();
@@ -443,9 +297,7 @@ $("dialogButton").addEventListener("click",()=>{
   if(screen==="start"){setNotice("Ya estás cerca de Brasa. Prueba Aterrizar o cambia de rumbo.",5000);if(matchMedia("(pointer:coarse)").matches)setNav(false);}
 });
 window.addEventListener("keydown",ev=>{
-  if(ev.code==="Escape"){if(cruise||manualCruise){stopCruise("Crucero cancelado.");return;}if(holdScreen==="help"){hide();return;}if(!nav.hidden){setNav(false);return;}}
-  if(ev.code==="KeyM"&&!ev.repeat&&ev.target!==multiplierControl){startManualCruise();return;}
-  if(ev.code==="KeyL"&&!ev.repeat&&ev.target!==multiplierControl){startCruise();return;}
+  if(ev.code==="Escape"){if(holdScreen==="help"){hide();return;}if(!nav.hidden){setNav(false);return;}}
   if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyS","KeyA","KeyD","KeyE","Space","KeyR","ShiftLeft","ShiftRight"].includes(ev.code)){
     if(ev.target instanceof HTMLButtonElement && (ev.code==="Space"||ev.code==="Enter"))return;
     if(!holdScreen)ev.preventDefault();
@@ -484,13 +336,6 @@ function integrate(dt,damp,cap,reference){
   flight.integrate(pos,velocity,accel,dt,damp,cap,reference);
 }
 function fly(dt){
-  cruiseBrake=Math.max(0,cruiseBrake-dt*1.9);
-  if(cruise||manualCruise){
-    if(powerBrake()>0){stopCruise("Frenado · regreso al vuelo local.");return;}
-    if(manualCruise)advanceManualCruise(dt);else advanceCruise(dt);
-    return;
-  }
-  if(pos.lengthSq()>3000**2)recenter(shift.copy(pos));
   flight.prepare();
   const turnX=(keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0);
   if(turnX)turn(turnX*dt*1.6,0);
@@ -514,7 +359,7 @@ function fly(dt){
     frameTarget.copy(selected.center);
     if(selected.comet){
       const lead=Math.min(3,frameTarget.distanceTo(pos)/Math.max(100,velocity.length()));
-      selected.comet.orbit(orbitalTime+lead*.52,frameTarget).sub(origin);
+      selected.comet.orbit(orbitalTime+lead*.52,frameTarget);
     }
     if(selected.landmark){
       frameTarget.addScaledVector(selected.landmark,selected.radiusAt(selected.landmark)+7);
@@ -542,10 +387,14 @@ function fly(dt){
   integrate(dt,braking?Math.exp(-3.7*brake*dt):1,
     thrust?Math.max(speedLimit,velocity.length()):speedLimit,
     braking&&body!==lux&&gap<240?body.orbitVelocity:undefined);
-  if(pos.distanceTo(lux.center)<lux.radius+12){explode("Incineración solar");return;}
+  if(pos.length()<lux.radius+12){explode("Incineración solar");return;}
   if(body!==lux && altitude(body)<1.9){
     if(landingVelocity.copy(velocity).sub(body.orbitVelocity).length()>56){explode("Impacto en "+body.name);return;}
     land(body,radial(body));return;
+  }
+  if(pos.length()>6400){
+    velocity.addScaledVector(heading.copy(pos).normalize(),-140*dt);
+    if(pos.length()>8500){reset();setNotice("Baliza de rescate · has vuelto al sistema.");}
   }
 }
 function walk(dt){
@@ -574,19 +423,10 @@ function walk(dt){
 }
 function ui(){
   const {body,gap}=nearest(), isGround=phase==="landed"||phase==="foot", cave=phase==="cave";
-  $("mode").textContent=phase==="dead"?"Sin señal":cave?"Cueva":phase==="foot"?"A pie":phase==="landed"?"En tierra":manualCruise?"Manual":cruise?"Crucero":approach?"Descenso":gap<120?"Cerca":"Vuelo";
-  $("speed").textContent=manualCruise?decimal.format(kmDistance(manualSpeed)/LIGHT_KM_S)+"× c · "+format.format(kmDistance(manualSpeed))+" km/s":cruise?speedFactor()+"× c · "+format.format(LIGHT_KM_S*speedFactor())+" km/s":format.format(phase==="flight"?velocity.length():0)+" u/s local";
-  const distance=positionTarget(selected,frameTarget).distanceTo(pos);
-  $("distance").textContent=cave?"Caliza":isGround?localPlanet.name:displayDistance(distance-selected.radius);
-  const travel=phase==="flight"&&selected!==lux&&!manualCruise?distance-arrivalRadius(selected):0;
-  $("cruiseEta").textContent=travel>4?(cruise?"Llegada · ":"Crucero · ")+displayETA(cruiseETA(travel,speedFactor())):"";
-  cruiseButton.disabled=manualButton.disabled=phase!=="flight"||!!holdScreen;
-  manualButton.setAttribute("aria-label",manualCruise?"Salir de crucero manual":"Activar crucero manual");
-  manualButton.setAttribute("aria-pressed",String(manualCruise));
-  cruiseButton.textContent=cruise?"Salir":"Crucero";
-  cruiseButton.setAttribute("aria-label",cruise?"Salir de crucero":"Activar crucero");
-  cruiseButton.setAttribute("aria-pressed",String(!!cruise));
-  const label=phase==="flight"?((cruise||manualCruise)?"Salir de crucero":approach?"Cancelar descenso":"Aterrizar"):phase==="landed"?"Bajar de la nave":phase==="cave"?"Salir de la cueva":distanceToCave()<8?"Entrar en la cueva":"Volver a la nave";
+  $("mode").textContent=phase==="dead"?"Sin señal":cave?"Cueva":phase==="foot"?"A pie":phase==="landed"?"En tierra":approach?"Descenso":gap<120?"Cerca":"Vuelo";
+  $("speed").textContent=format.format(phase==="flight"?velocity.length():0)+" m/s";
+  $("distance").textContent=cave?"Caliza":isGround?localPlanet.name:format.format(Math.max(0,altitude(selected)))+" m";
+  const label=phase==="flight"?(approach?"Cancelar descenso":"Aterrizar"):phase==="landed"?"Bajar de la nave":phase==="cave"?"Salir de la cueva":distanceToCave()<8?"Entrar en la cueva":"Volver a la nave";
   const action=$("action");
   if(action.dataset.label!==label){action.dataset.label=label;action.textContent=label;const k=document.createElement("kbd");k.textContent="E";action.append(" ",k);}
   action.disabled=phase==="dead";
@@ -629,8 +469,8 @@ function draw(dt){
     if(camReset)ship.quaternion.copy(targetQuat);else ship.quaternion.slerp(targetQuat,smooth(11,dt));
   }
   const boost=keys.has("ShiftLeft")||keys.has("ShiftRight")||touchPower>.93;
-  const power=cruise?1:phase==="flight"?(approach ? .36 : powerBrake()>0 ? 0 : powerForward()*(boost?1:.86)):0;
-  animateExhaust(exhaust,cruise?340:manualCruise?Math.min(340,manualSpeed):velocity.length(),power,dt,clock,Math.max(cruiseBrake,Math.min(1,powerBrake())));
+  const power=phase==="flight"?(approach ? .36 : powerBrake()>0 ? 0 : powerForward()*(boost?1:.86)):0;
+  animateExhaust(exhaust,velocity.length(),power,dt,clock,phase==="flight"&&!holdScreen?powerBrake():0);
   let u=normal,dir=forward,focus=pos;
   if(phase==="foot"){u=radial(localPlanet,person);dir=tangent(forward,u).applyAxisAngle(u,viewYaw);focus=person;}
   if(phase==="landed"){dir=tangent(forward,u).applyAxisAngle(u,viewYaw);}
@@ -678,24 +518,13 @@ function draw(dt){
     shipShadow?.(pos,valid?ground:null,false);
     astronautShadow?.(person,phase==="foot"?localPlanet:null,true);
   }
-  // Place the rendered Sun within camera range while preserving its angular
-  // size. The physics and safety checks use the real centre and radius.
-  solarDirection.copy(lux.center).sub(pos);
-  const sunDistance=solarDirection.length(), sunDrawDistance=Math.min(8500,sunDistance);
-  solarDirection.normalize();
-  solarVisual.position.copy(pos).addScaledVector(solarDirection,sunDrawDistance);
-  solarVisual.scale.setScalar(lux.radius*sunDrawDistance/Math.max(1,sunDistance)/105);
-  sunLight.target.position.copy(pos);
-  sunLight.position.copy(pos).addScaledVector(solarDirection,1000);
-  scene.userData.sunDirection=solarDirection;
   updateProminences(orbitalTime);
   if(gl){
     const here=phase==="foot"?person:pos, ground=phase==="foot"||phase==="landed"?localPlanet:nearest().body;
-    updateGroundLight(here,phase==="dead"?null:ground,phase==="foot"||phase==="landed",ship,personModel,lux.center);
+    updateGroundLight(here,phase==="dead"?null:ground,phase==="foot"||phase==="landed",ship,personModel);
   }
-  updateSpeedDust(pos,forward,normal,cruise?340:manualCruise?Math.min(340,manualSpeed):velocity.length(),dt,phase==="flight"&&!holdScreen,cruise||manualCruise&&manualSpeed>0||boost?1:0);
-  comets.update(orbitalTime,dt,origin);
-  for(const target of cometTargets)cometCenter(target,target.center);
+  updateSpeedDust(pos,forward,normal,velocity.length(),dt,phase==="flight"&&!holdScreen,boost?1:0);
+  comets.update(orbitalTime,dt);
   starBall.material.uniforms.clock.value=clock;
   renderer.render(scene,camera);
 }
@@ -723,9 +552,9 @@ function run(now){
       accumulator-=1/120;
     }
   }
-  if(now>refresh){ui();if(!nav.hidden)updateNav();refresh=now+95;}
+  if(now>refresh){ui();refresh=now+95;}
   if(canvas.dataset.render==="webgl" || now-lastDraw>33){draw(Math.max(dt,Math.min(.075,(now-lastDraw)/1000)));lastDraw=now;}requestAnimationFrame(run);
 }
 reset();
-show("A un salto de lo desconocido.","Siete mundos con radios y órbitas de escala astronómica. Elige un destino en Carta para crucero guiado, o activa Manual y da gas en la dirección que quieras. Cerca de la superficie, pilota y aterriza en modo local.","Tomar los mandos","BITÁCORA / ÓRBITA 01","start");
+show("A un salto de lo desconocido.","Siete mundos giran alrededor del sol. Abre la carta para seguir su rumbo, cruza el sistema y busca las colas de los cometas. Puedes aterrizar y explorar a pie.","Tomar los mandos","BITÁCORA / ÓRBITA 01","start");
 requestAnimationFrame(run);
