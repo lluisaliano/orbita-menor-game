@@ -1,18 +1,9 @@
-import { cp, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, copyFile, mkdir } from "node:fs/promises";
 import { build } from "esbuild";
-import wabtFactory from "wabt";
+import "./build-wasm.mjs";
 
 const file = (name) => new URL("../" + name, import.meta.url);
 await mkdir(file("dist/"), { recursive: true });
-const wabt = await wabtFactory();
-const wasm = wabt.parseWat("flight.wat", await readFile(file("src/flight.wat"), "utf8"));
-try {
-  wasm.resolveNames();
-  wasm.validate();
-  await writeFile(file("dist/flight.wasm"), wasm.toBinary({}).buffer);
-} finally {
-  wasm.destroy();
-}
 await Promise.all([
   cp(file("web/art/"), file("dist/art/"), { recursive: true }),
   copyFile(file("web/index.html"), file("dist/index.html")),

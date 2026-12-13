@@ -22,15 +22,18 @@ export function integrateFlightJs(position, velocity, accel, bodies, dt, damp, c
 }
 
 export function createFlightPhysics(bodies, scratch, exports) {
-  let view, step, field;
+  let view, step, field, offset;
   if (exports && typeof exports.flight === "function" && typeof exports.gravity_at === "function" &&
-      typeof WebAssembly !== "undefined" && exports.memory instanceof WebAssembly.Memory) {
-    const bytes = 8 * (BODY_START + BODY_WIDTH * bodies.length);
+      typeof WebAssembly !== "undefined" && exports.memory instanceof WebAssembly.Memory &&
+      exports.__heap_base instanceof WebAssembly.Global) {
+    offset = exports.__heap_base.value;
+    const slots = BODY_START + BODY_WIDTH * bodies.length;
+    const bytes = offset + 8 * slots;
     try {
       if (bytes > exports.memory.buffer.byteLength) {
         exports.memory.grow(Math.ceil((bytes - exports.memory.buffer.byteLength) / PAGE_BYTES));
       }
-      view = new Float64Array(exports.memory.buffer);
+      view = new Float64Array(exports.memory.buffer, offset, slots);
       step = exports.flight;
       field = exports.gravity_at;
     } catch { /* The numerical fallback needs no WebAssembly memory. */ }
@@ -57,14 +60,14 @@ export function createFlightPhysics(bodies, scratch, exports) {
     },
     gravityAt(position, target, previous = false) {
       if (!field) return gravityAt(position, bodies, target, previous);
-      field(position.x, position.y, position.z, bodies.length, Number(previous));
+      field(offset, position.x, position.y, position.z, bodies.length, Number(previous));
       return target.fromArray(view, STATE_VALUES);
     },
     integrate(position, velocity, accel, dt, damp, cap, reference) {
       if (!step) return integrateFlightJs(position, velocity, accel, bodies, dt, damp, cap, reference, scratch);
       position.toArray(view);
       velocity.toArray(view, 3);
-      step(dt, accel.x, accel.y, accel.z, damp, cap, bodies.length, Number(Boolean(reference)),
+      step(offset, dt, accel.x, accel.y, accel.z, damp, cap, bodies.length, Number(Boolean(reference)),
         reference?.x ?? 0, reference?.y ?? 0, reference?.z ?? 0);
       position.fromArray(view);
       velocity.fromArray(view, 3);

@@ -2,16 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Vector3 } from "three";
-import wabtFactory from "wabt";
 import { createFlightPhysics, loadFlightPhysics } from "../src/flight-physics.js";
 import { gravityAt, gravityKick, SUN_MU } from "../src/gravity.js";
 
-const source = await readFile(new URL("../src/flight.wat", import.meta.url), "utf8");
-const mod = (await wabtFactory()).parseWat("flight.wat", source);
-mod.resolveNames();
-mod.validate();
-const compiled = await WebAssembly.compile(mod.toBinary({}).buffer);
-mod.destroy();
+const compiled = await WebAssembly.compile(await readFile(new URL("../dist/flight.wasm", import.meta.url)));
 
 const v = (...values) => new Vector3(...values);
 const near = (a, b, tol = 1e-10) => assert.ok(a.distanceTo(b) < tol, `${a.toArray()} did not match ${b.toArray()}`);
@@ -86,9 +80,16 @@ test("Wasm agrees with JS and original flight math through braking, thrust and m
 test("memory is enlarged for a future larger system and views remain in sync", async () => {
   const bodies = Array.from({ length: 1040 }, (_, i) => ({ center: v(i + 1, 0, 0), mu: .25 }));
   const { exports } = await WebAssembly.instantiate(compiled);
+  const initialBytes = exports.memory.buffer.byteLength;
   const api = createFlightPhysics(bodies, v(), exports);
   assert.equal(api.mode, "wasm");
-  assert.ok(exports.memory.buffer.byteLength > 65536);
+  assert.ok(exports.memory.buffer.byteLength > initialBytes);
   api.prepare();
   near(api.gravityAt(v(-20, 1, 0), v()), gravityAt(v(-20, 1, 0), bodies, v()));
+});
+
+test("C++ module exports its heap offset and requires no runtime imports", async () => {
+  assert.deepEqual(WebAssembly.Module.imports(compiled), []);
+  const { exports } = await WebAssembly.instantiate(compiled);
+  assert.ok(exports.__heap_base.value > 0 && exports.__heap_base.value % 8 === 0);
 });

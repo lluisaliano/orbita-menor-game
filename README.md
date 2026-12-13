@@ -4,7 +4,7 @@ Exploración espacial 3D para navegador: siete planetas en órbita, dos cometas 
 
 ## Ejecutarlo localmente
 
-Necesitas Node.js 20 o posterior y npm.
+Necesitas Node.js 20 o posterior, npm, y LLVM Clang + LLD con destino WebAssembly. En Arch: `sudo pacman -S clang lld`. El build busca `clang++` en el PATH; puedes elegir otro ejecutable con `WASM_CXX`.
 
 ```sh
 npm ci
@@ -21,8 +21,8 @@ Abre <http://127.0.0.1:4173>. No necesita credenciales, base de datos ni backend
 ## Cómo funciona
 
 - `src/orbit.js` conecta los controles, el bucle de simulación, el aterrizaje y la cámara. Three.js dibuja la escena con WebGL 2; `src/software-renderer.js` ofrece una alternativa Canvas 2D.
-- `src/flight.wat` se compila a WebAssembly con WABT. Integra posición, velocidad, empuje, freno y gravedad de varios cuerpos por paso fijo de 120 Hz. `src/flight-physics.js` comunica los datos al módulo y ofrece la misma simulación en JavaScript como alternativa. Las órbitas analíticas, los controles y el renderizado se quedan en JavaScript.
+- `src/flight.cpp` (C++20) se compila a WebAssembly con Clang y LLD, sin libc, WASI ni Emscripten. Integra posición, velocidad, empuje, freno y gravedad de varios cuerpos por paso fijo de 120 Hz. `src/flight-physics.js` comunica los datos al módulo y ofrece la misma simulación en JavaScript como alternativa. Las órbitas analíticas, los controles y el renderizado se quedan en JavaScript.
 - `src/orbits.js` calcula órbitas elípticas con la ecuación de Kepler. Las distancias y periodos se ajustan para jugar. Los planetas no se perturban entre sí y el aterrizaje está asistido.
 - `web/art/` contiene las texturas originales incluidas. Los scripts Python en `scripts/` documentan su generación (NumPy y Pillow); no hacen falta para jugar ni compilar.
 
-Si quieres leer el código, empieza por `test/gravity.test.js` y `src/gravity.js`. Luego busca el paso de física en `src/orbit.js` y compáralo con `src/flight.wat`.
+Si quieres leer el código, empieza por `test/gravity.test.js` y `src/gravity.js`. Luego busca el paso de física en `src/orbit.js` y compáralo con `src/flight.cpp`.
