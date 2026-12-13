@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Tres mundos cercanos, una pequeña nave y un sol que no perdona."><title>Órbita Menor — Exploración espacial</title>
+<link rel="stylesheet" href="./orbit.css"></head>
+<body>
+<main id="game">
+  <canvas id="space" aria-label="Vista tridimensional de la nave y el sistema solar"></canvas>
+  <div class="vignette"></div>
+  <header class="top">
+    <div class="identity"><span class="mark" aria-hidden="true">◉</span><div><h1>ÓRBITA MENOR</h1></div></div>
+    <div class="tools"><button id="navToggle" type="button" aria-expanded="false" aria-controls="navigation">Carta</button></div>
+  </header>
+  <nav id="navigation" aria-label="Destinos" hidden>
+    <div class="panel-title"><span>CARTA DE VUELO</span><b id="discovered">0 / 7</b></div>
+    <div id="targets"></div>
+    <button id="helpToggle" class="nav-help" type="button">Controles</button>
+  </nav>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <aside class="telemetry" aria-label="Telemetría">
+    <div class="t-cell"><span class="sr-only">Estado</span><strong id="mode">EN ÓRBITA</strong></div>
+    <div class="t-cell"><span class="sr-only">Velocidad</span><strong id="speed">0 <small>m/s</small></strong></div>
+    <div class="t-cell"><span class="sr-only">Distancia o lugar</span><strong id="distance">—</strong></div>
+  </aside>
+  <div class="controls">
+    
+    <button id="action" class="primary" type="button">Aterrizar <kbd>E</kbd></button>
+  </div>
+  <div class="touch-help" aria-hidden="true">
+    <div class="touch-hint"><span class="gesture vertical"><i></i></span><span id="touchPowerLabel">Acelerar / frenar</span></div>
+    <div class="touch-hint"><span class="gesture steer"><i></i></span><span>Dirigir</span></div>
+  </div>
+  <div id="powerTrace" class="power-trace" aria-hidden="true"></div>
+  <div id="dialog" class="overlay" hidden>
+    <section class="mission" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      <small id="dialogKicker">BITÁCORA / ÓRBITA 01</small>
+      <h2 id="dialogTitle">A un salto<br>de lo desconocido.</h2>
+      <p id="dialogText"></p>
+      <button id="dialogButton" class="primary" type="button">Tomar los mandos</button>
+    </section>
+  </div>
+  <noscript>Activa JavaScript para jugar a Órbita Menor.</noscript>
+</main>
+<script type="module" src="./orbit.js"></script>
+</body></html>

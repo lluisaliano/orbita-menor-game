@@ -1,0 +1,23 @@
+{
+  "name": "orbita-menor",
+  "version": "0.7.0",
+  "private": true,
+  "description": "Un pequeño juego 3D de exploración espacial para navegador.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "npm run build && node --test"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "wabt": "1.0.39"
+  }
+}
