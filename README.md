@@ -1,0 +1,28 @@
+# Órbita Menor
+
+Exploración espacial 3D para navegador: siete planetas en órbita, dos cometas y una pequeña nave con la que puedes aterrizar, salir a pie y volver a despegar. [Jugar en el navegador](https://orbita-menor.lluisalillu.chatgpt.site).
+
+## Ejecutarlo localmente
+
+Necesitas Node.js 20 o posterior y npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Abre <http://127.0.0.1:4173>. No necesita credenciales, base de datos ni backend. `npm test` reconstruye el juego y ejecuta la suite. `npm run build` genera `dist/`, que se puede servir con cualquier alojamiento estático. No lo abras con `file://`: el módulo WebAssembly se carga por HTTP.
+
+## Controles
+
+- **Ordenador:** W/S para acelerar y frenar, Mayús para impulso, y arrastra el ratón para dirigir la nave. Consulta los botones de contexto para aterrizar, salir y despegar.
+- **Móvil:** desliza hacia arriba o abajo en la mitad izquierda para acelerar o frenar, y arrastra con el otro dedo en la derecha para orientar la nave. Al soltar, conservas la inercia.
+
+## Cómo funciona
+
+- `src/orbit.js` conecta los controles, el bucle de simulación, el aterrizaje y la cámara. Three.js dibuja la escena con WebGL 2; `src/software-renderer.js` ofrece una alternativa Canvas 2D.
+- `src/flight.wat` se compila a WebAssembly con WABT. Integra la posición y velocidad de la nave a 120 Hz; el código JavaScript aplica la gravedad alrededor de ese paso.
+- `src/orbits.js` calcula órbitas elípticas con la ecuación de Kepler. Las distancias y periodos se ajustan para jugar. Los planetas no se perturban entre sí y el aterrizaje está asistido.
+- `web/art/` contiene las texturas originales incluidas. Los scripts Python en `scripts/` documentan su generación (NumPy y Pillow); no hacen falta para jugar ni compilar.
+
+Si quieres leer el código, empieza por `test/gravity.test.js` y `src/gravity.js`. Luego busca el paso de física en `src/orbit.js` y compáralo con `src/flight.wat`.
