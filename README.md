@@ -21,7 +21,7 @@ Abre <http://127.0.0.1:4173>. No necesita credenciales, base de datos ni backend
 ## Cómo funciona
 
 - `src/orbit.js` conecta los controles, el bucle de simulación, el aterrizaje y la cámara. Three.js dibuja la escena con WebGL 2; `src/software-renderer.js` ofrece una alternativa Canvas 2D.
-- `src/flight.wat` se compila a WebAssembly con WABT. Integra la posición y velocidad de la nave a 120 Hz; el código JavaScript aplica la gravedad alrededor de ese paso.
+- `src/flight.wat` se compila a WebAssembly con WABT. Integra posición, velocidad, empuje, freno y gravedad de varios cuerpos por paso fijo de 120 Hz. `src/flight-physics.js` comunica los datos al módulo y ofrece la misma simulación en JavaScript como alternativa. Las órbitas analíticas, los controles y el renderizado se quedan en JavaScript.
 - `src/orbits.js` calcula órbitas elípticas con la ecuación de Kepler. Las distancias y periodos se ajustan para jugar. Los planetas no se perturban entre sí y el aterrizaje está asistido.
 - `web/art/` contiene las texturas originales incluidas. Los scripts Python en `scripts/` documentan su generación (NumPy y Pillow); no hacen falta para jugar ni compilar.
 
