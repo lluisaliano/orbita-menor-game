@@ -23,7 +23,7 @@ export const cruiseETA=(units,value)=>Math.max(0,units)/cruiseUnitsPerSecond(val
 
 export function realOrbit(id){
   const [,axisKm,days,eccentricity,degrees,phase,axis]=bodies[id];
-  return {radius:axisKm/KM_PER_UNIT,period:days*86400,eccentricity,inclination:degrees*Math.PI/180,phase,axis};
+  return {radius:axisKm/KM_PER_UNIT,period:days*86400,eccentricity,inclination:degrees*Math.PI/180,phase,axis:axis+Math.PI/2};
 }
 
 // First intersection of a normalized ray with a safety sphere, within this
@@ -44,4 +44,10 @@ export function cruiseStep(distance,remainingUnitsPerSecond,dt,arrivalRadius){
   const remaining=Math.max(0,distance-arrivalRadius);
   const step=Math.min(remaining,remainingUnitsPerSecond*dt);
   return {step,arrived:step>=remaining};
+}
+
+// Manual throttle sets acceleration; releasing it keeps the current speed.
+// A full-power burn takes this many seconds to reach the selected limit.
+export function manualCruiseSpeed(current, limit, throttle, dt){
+  return Math.min(limit, current + limit * Math.max(0, Math.min(1,throttle)) * dt / 2.5);
 }

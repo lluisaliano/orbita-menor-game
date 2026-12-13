@@ -34,3 +34,5 @@ Los siete mundos ficticios usan radios y semiejes orbitales de referencia del Si
 El panorama estelar de 2048 × 1024 se puede regenerar con `python scripts/make-stellar-panorama.py` (NumPy y Pillow; no hacen falta para jugar). En el vacío la nave no frena con aire: enciende dos retropropulsores orientados hacia delante.
 
 Para viajar: abre **Carta**, elige destino, selecciona de **1× c** a **10× c** y pulsa **Crucero** (o `L`). La nave sale del crucero al acercarse. Cancela con `S`, Escape, el botón de crucero o el gesto de freno de la mitad izquierda.
+
+**Manual (M):** da gas con W o deslizando hacia arriba a la izquierda; el multiplicador limita la velocidad, pero tú eliges cuándo acelerar. Suelta para mantener lo alcanzado. Gira con el ratón o el gesto derecho; S, el gesto de freno o Escape regresan al vuelo local. Para probarlo apunta al Sol desde Carta, activa Manual y acelera. No hay piloto automático ni protección contra el impacto solar en este modo.
