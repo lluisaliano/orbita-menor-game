@@ -6,7 +6,8 @@ import { buildShip } from "./ship.js";
 import { animateExhaust } from "./engine-effects.js";
 import { animateAstronaut, buildAstronaut } from "./astronaut.js";
 import { planetaryOrbits, sampleOrbit } from "./orbits.js";
-import { SUN_MU,planetMu,gravityAt,gravityKick } from "./gravity.js";
+import { SUN_MU,planetMu } from "./gravity.js";
+import { loadFlightPhysics } from "./flight-physics.js";
 import { groundLight } from "./solar-light.js";
 import { atmosphere, speedDust, starBelt } from "./space-atmosphere.js";
 import { createComets } from "./comets.js";
@@ -153,14 +154,8 @@ boomGeometry.setAttribute("position",new T.BufferAttribute(boomValues,3).setUsag
 const boom=new T.Points(boomGeometry,new T.PointsMaterial({color:"#ffb451",size:5,transparent:true,opacity:1,depthWrite:false,blending:T.AdditiveBlending}));
 boom.frustumCulled=false;boom.visible=false;scene.add(boom);
 let phase="flight",selected=planets[0],localPlanet=null, holdScreen="",clock=0, last=performance.now(), refresh=0, messageUntil=0, boomAt=0, pressedAim=false, approach=null, camReset=true, caveYaw=0,cavePitch=0, viewYaw=0;
-let kernel=null,kernelMemory=null,flightSystem="JS";
 let mostRecentOrigin=null;
-try{
-  const response=await fetch("./flight.wasm");
-  if(!response.ok)throw new Error("Missing wasm");
-  const mod=await WebAssembly.instantiate(await response.arrayBuffer());
-  kernel=mod.instance.exports.step;kernelMemory=new Float64Array(mod.instance.exports.memory.buffer,0,6);flightSystem="WASM";
-}catch{}
+const flight=await loadFlightPhysics(bodies,gravAccel);
 const format = new Intl.NumberFormat("es-ES",{maximumFractionDigits:0});
 function setNotice(text,forMs=3600){$("notice").textContent=text;messageUntil=performance.now()+forMs;}
 function show(title,text,button,label,type){
@@ -337,22 +332,10 @@ for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.add
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);}
 window.addEventListener("resize",resize);resize();
 function integrate(dt,damp,cap,reference){
-  // Kick-drift-kick for gravity; retain the Wasm flight integrator for the
-  // control impulse, braking and position drift. World velocity is inertial.
-  gravityKick(pos,velocity,bodies,dt*.5,gravAccel,true);
-  if(reference)velocity.sub(reference);
-  if(kernel){
-    pos.toArray(kernelMemory);velocity.toArray(kernelMemory,3);
-    kernel(dt,accel.x,accel.y,accel.z,damp,cap);
-    pos.fromArray(kernelMemory);velocity.fromArray(kernelMemory,3);
-  }else{
-    velocity.addScaledVector(accel,dt).multiplyScalar(damp).clampLength(0,cap);
-    pos.addScaledVector(velocity,dt);
-  }
-  if(reference){velocity.add(reference);pos.addScaledVector(reference,dt);}
-  gravityKick(pos,velocity,bodies,dt*.5,gravAccel);
+  flight.integrate(pos,velocity,accel,dt,damp,cap,reference);
 }
 function fly(dt){
+  flight.prepare();
   const turnX=(keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0);
   if(turnX)turn(turnX*dt*1.6,0);
   const {body,gap}=nearest();
@@ -364,7 +347,7 @@ function fly(dt){
     delta.copy(frameTarget).sub(pos);
     if(delta.length()<1.4){land(p,u);return;}
     const v=Math.min(60,Math.max(4,delta.length()*1.7));
-    accel.copy(delta).normalize().multiplyScalar(v).add(p.orbitVelocity).sub(velocity).multiplyScalar(5).sub(gravityAt(pos,bodies,gravAccel));
+    accel.copy(delta).normalize().multiplyScalar(v).add(p.orbitVelocity).sub(velocity).multiplyScalar(5).sub(flight.gravityAt(pos,gravAccel));
     forward.lerp(tangent(forward,u),smooth(3,dt)).normalize();
     normal.lerp(u,smooth(4,dt)).normalize();
     integrate(dt,1,65,p.orbitVelocity);
@@ -451,7 +434,7 @@ function ui(){
   screen.dataset.mode=phase;
   $("touchPowerLabel").textContent=cave||phase==="foot"?"Avanzar / retroceder":"Acelerar / frenar";
   if(messageUntil && performance.now()>messageUntil){$("notice").textContent="";messageUntil=0;}
-  canvas.dataset.flight=flightSystem.toLowerCase();canvas.dataset.mode=phase;
+  canvas.dataset.flight=flight.mode;canvas.dataset.mode=phase;
 }
 function draw(dt){
   if(phase==="cave"){
