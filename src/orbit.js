@@ -5,7 +5,7 @@ import { flightGestures } from "./flight-gestures.js";
 import { buildShip } from "./ship.js";
 import { animateExhaust } from "./engine-effects.js";
 import { animateAstronaut, buildAstronaut } from "./astronaut.js";
-import { planetaryOrbits, sampleOrbit } from "./orbits.js";
+import { planetaryOrbits, planetRadius, sampleOrbit } from "./orbits.js";
 import { SUN_MU,planetMu } from "./gravity.js";
 import { loadFlightPhysics } from "./flight-physics.js";
 import { groundLight } from "./solar-light.js";
@@ -29,6 +29,7 @@ const planets = [
   {id:"marea",name:"Marea",hint:"Islas entre arrecifes",kind:"tide",center:V(-435,-170,-205),radius:69,color:"#63c5c3",landmark:V(.63,.39,.66).normalize()},
   {id:"umbral",name:"Umbral",hint:"Basalto luminiscente",kind:"basalt",center:V(-280,230,-394),radius:63,color:"#9676bb",landmark:V(.77,.40,.49).normalize()},
 ];
+for(const planet of planets)planet.radius=planetRadius(planet.radius);
 const bodies = [...planets,lux];
 const orbitSpecs=planetaryOrbits(planets);
 let orbitalTime=0;
@@ -469,7 +470,7 @@ function draw(dt){
   }
   const boost=keys.has("ShiftLeft")||keys.has("ShiftRight")||touchPower>.93;
   const power=phase==="flight"?(approach ? .36 : powerBrake()>0 ? 0 : powerForward()*(boost?1:.86)):0;
-  animateExhaust(exhaust,velocity.length(),power,dt,clock);
+  animateExhaust(exhaust,velocity.length(),power,dt,clock,phase==="flight"&&!holdScreen?powerBrake():0);
   let u=normal,dir=forward,focus=pos;
   if(phase==="foot"){u=radial(localPlanet,person);dir=tangent(forward,u).applyAxisAngle(u,viewYaw);focus=person;}
   if(phase==="landed"){dir=tangent(forward,u).applyAxisAngle(u,viewYaw);}

@@ -26,3 +26,7 @@ Abre <http://127.0.0.1:4173>. No necesita credenciales, base de datos ni backend
 - `web/art/` contiene las texturas originales incluidas. Los scripts Python en `scripts/` documentan su generación (NumPy y Pillow); no hacen falta para jugar ni compilar.
 
 Si quieres leer el código, empieza por `test/gravity.test.js` y `src/gravity.js`. Luego busca el paso de física en `src/orbit.js` y compáralo con `src/flight.cpp`.
+
+## Escala de juego
+
+Los siete planetas tienen el doble de radio y de semieje orbital que en la versión anterior al experimento de escala astronómica. Es una escala ficticia; se conservan el acelerador normal, el aterrizaje y la exploración a pie, sin crucero superlumínico. El panorama estelar y la nave detallada siguen disponibles; el freno visual usa dos retropropulsores delanteros.
